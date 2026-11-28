@@ -29,4 +29,9 @@ done
 "$B" press Enter
 "$B" js '(()=>{if(!document.querySelector(".lb").classList.contains("is-open"))throw Error("Keyboard gallery opening");return "Gallery keyboard opening passed";})()'
 "$B" press Escape
+"$B" js '(()=>{const href="https://www.youtube.com/channel/UCWdD52wVt6LQZiFcnEZ2yaQ";const links=[...document.querySelectorAll("a[href=\""+href+"\"]")];if(links.length!==2)throw Error("Expected gallery and footer YouTube links, got "+links.length);for(const l of links){if(l.target!=="_blank"||l.rel.split(/\s+/).indexOf("noopener")===-1)throw Error("YouTube link target/rel");l.focus();if(document.activeElement!==l)throw Error("YouTube link not focusable");}return "Gallery YouTube links present and focusable";})()'
+for page in index fountains weddings ranch faq contact; do
+  "$B" goto "$BASE/$page.html"
+  "$B" js '(()=>{if(!document.querySelector("footer a[href=\"https://www.youtube.com/channel/UCWdD52wVt6LQZiFcnEZ2yaQ\"]"))throw Error("Missing footer YouTube link on "+location.pathname);return "Footer YouTube link present: "+location.pathname;})()'
+done
 "$B" console --errors
