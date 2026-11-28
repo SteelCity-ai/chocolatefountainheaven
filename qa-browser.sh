@@ -39,4 +39,6 @@ for size in 1024x900 390x844; do
   "$B" js '(()=>{var g=document.querySelector(".plates[data-reveal]");if(!g)throw Error("Gallery grid missing");var op=getComputedStyle(g).opacity;if(op!=="1")throw Error("Gallery grid hidden at opacity "+op);var imgs=Array.prototype.slice.call(document.querySelectorAll(".plates img"));var shown=imgs.filter(function(i){return i.complete&&i.naturalWidth>0;});if(!shown.length)throw Error("No gallery photograph loaded");if(document.querySelectorAll(".plates figure").length<60)throw Error("Gallery photo count unexpectedly low");return "Gallery visible at "+innerWidth+"x"+innerHeight+" with "+shown.length+" photographs decoded";})()'
 done
 "$B" viewport 1440x900
+"$B" goto "$BASE/gallery.html"
+"$B" js '(()=>{var v=document.querySelector(".plate--video video");if(!v)throw Error("Gallery video missing");if(!v.controls||!v.hasAttribute("playsinline")||!v.getAttribute("poster"))throw Error("Gallery video attributes");return "Gallery video renders with controls and poster";})()'
 "$B" console --errors

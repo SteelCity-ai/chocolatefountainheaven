@@ -130,7 +130,9 @@
   /* lightbox */
   var lb = document.querySelector('.lb');
   var lbImg = lb ? lb.querySelector('img') : null;
-  var figures = Array.prototype.slice.call(document.querySelectorAll('.plates figure'));
+  var figures = Array.prototype.slice.call(document.querySelectorAll('.plates figure')).filter(function (f) {
+    return f.querySelector('img');
+  });
   var current = 0;
   var openLb = function (i) {
     if (!lb || !lbImg) return;
