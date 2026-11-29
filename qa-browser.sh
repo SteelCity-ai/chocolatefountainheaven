@@ -41,4 +41,5 @@ done
 "$B" viewport 1440x900
 "$B" goto "$BASE/gallery.html"
 "$B" js '(()=>{var v=document.querySelector(".plate--video video");if(!v)throw Error("Gallery video missing");if(!v.controls||!v.hasAttribute("playsinline")||!v.getAttribute("poster"))throw Error("Gallery video attributes");return "Gallery video renders with controls and poster";})()'
+
 "$B" console --errors
