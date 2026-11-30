@@ -353,6 +353,14 @@ p { margin: 0 0 1.15em; }
 .masonry figure:hover img { transform: scale(1.06); }
 .masonry figcaption { position: absolute; left: 14px; bottom: 14px; padding: .4rem 1rem; border-radius: 30px; background: rgba(255, 255, 255, .85); font-size: .74rem; font-weight: 600; }
 
+/* ---------- client video ---------- */
+.reveal-story { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(1.4rem, 3vw, 2.6rem); margin-top: 2.6rem; }
+.reveal-story > div { flex: 1 1 320px; min-width: 0; }
+.reveal-video { margin: 0; flex: 0 1 340px; max-width: 340px; }
+.reveal-video video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r); background: #15100d; box-shadow: 0 16px 40px rgba(80, 40, 25, .16); }
+.reveal-video figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .6rem 1rem; padding: .8rem .2rem 0; font-size: .74rem; font-weight: 600; color: var(--brass); }
+.reveal-video figcaption span:last-child { color: rgba(43, 23, 16, .55); font-weight: 500; }
+
 /* ---------- gallery page ---------- */
 .plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: clamp(.9rem, 2vw, 1.5rem); }
 .plates figure { margin: 0; position: relative; }
