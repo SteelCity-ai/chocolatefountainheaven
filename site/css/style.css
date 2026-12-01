@@ -316,12 +316,9 @@ p { margin: 0 0 1.15em; }
 .bento__card--mint { background: var(--mint); } .bento__card--mint p { color: #204a2d; } .bento__card--mint .bento__price { color: #17592e; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
 /* product-shot cards: photo bleeds to the top and side edges, text sits on the colour block below */
-.bento__card--shot { padding-top: 0; }
 .bento__card--shot > img {
-  display: block; width: calc(100% + 2 * var(--card-pad)); height: auto; aspect-ratio: 1 / 1;
-  margin: 0 calc(-1 * var(--card-pad)) .7rem; object-fit: cover;
-  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
+  display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover;
+  margin: 0 0 1.15rem; border-radius: 14px; box-shadow: 0 14px 30px rgba(25, 10, 6, .18);
 }
 
 /* ---------- menu list (fountains page, contact rows) ---------- */
