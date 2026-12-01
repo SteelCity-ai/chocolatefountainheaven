@@ -316,10 +316,13 @@ p { margin: 0 0 1.15em; }
 .bento__card--mint { background: var(--mint); } .bento__card--mint p { color: #204a2d; } .bento__card--mint .bento__price { color: #17592e; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
 /* product-shot cards: photo bleeds to the top and side edges, text sits on the colour block below */
-.bento__card--shot > img {
-  display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover;
-  margin: 0 0 1.15rem; border-radius: 14px; box-shadow: 0 14px 30px rgba(25, 10, 6, .18);
-}
+.bento__card--shot { background: #fff; color: var(--ink); padding-top: 0; }
+.bento__card--shot > img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; margin: 0 0 1.1rem; }
+.bento__card--shot p { color: rgba(43, 23, 16, .78); }
+.bento__card--berry.bento__card--shot .bento__tag { background: var(--berry); color: #fff; }
+.bento__card--berry.bento__card--shot .bento__price { color: var(--berry); }
+.bento__card--gold.bento__card--shot .bento__tag { background: var(--gold); color: #2b1710; }
+.bento__card--gold.bento__card--shot .bento__price { color: #8a5a06; }
 
 /* ---------- menu list (fountains page, contact rows) ---------- */
 .menu { border-top: 1px solid var(--line); }
