@@ -317,7 +317,7 @@ p { margin: 0 0 1.15em; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
 /* product-shot cards: photo bleeds to the top and side edges, text sits on the colour block below */
 .bento__card--shot { padding-top: 0; }
-.bento__card--shot > img { display: block; width: calc(100% + 2 * var(--card-pad)); margin: 0 calc(-1 * var(--card-pad)) 1.2rem; background: #fff; object-fit: contain; }
+.bento__card--shot > img { display: block; width: calc(100% + 2 * var(--card-pad)); height: auto; margin: 0 calc(-1 * var(--card-pad)) 1.2rem; background: #fff; object-fit: contain; }
 .bento__card--berry.bento__card--shot > img { aspect-ratio: 2 / 1; }
 .bento__card--gold.bento__card--shot > img { aspect-ratio: 4 / 3; }
 
