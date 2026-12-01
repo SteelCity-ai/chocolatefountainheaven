@@ -302,7 +302,7 @@ p { margin: 0 0 1.15em; }
 .bento__card--big { grid-column: span 2; grid-row: span 2; background: var(--ink); color: #fff; }
 .bento__card--big > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .8; transition: transform 1.2s var(--ease); }
 .bento__card--big:hover > img { transform: scale(1.06); }
-.bento__card--big::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 34%, rgba(25, 10, 6, .9)); }
+.bento__card--big::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 36%, rgba(25, 10, 6, .86)); }
 .bento__card--big h3 { font-size: clamp(1.55rem, 1.9vw, 1.9rem); margin: .6rem 0 .45rem; }
 .bento__card--big p { font-size: .84rem; }
 .bento__card--big .bento__price { font-size: 1.5rem; margin-top: .9rem; }
@@ -317,8 +317,12 @@ p { margin: 0 0 1.15em; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
 /* product-shot cards: photo bleeds to the top and side edges, text sits on the colour block below */
 .bento__card--shot { padding-top: 0; }
-.bento__card--shot > img { display: block; width: calc(100% + 2 * var(--card-pad)); height: auto; margin: 0 calc(-1 * var(--card-pad)) 1.2rem; background: #fff; object-fit: contain; }
-.bento__card--berry.bento__card--shot > img, .bento__card--gold.bento__card--shot > img { aspect-ratio: 1 / 1; }
+.bento__card--shot > img {
+  display: block; width: calc(100% + 2 * var(--card-pad)); height: auto; aspect-ratio: 1 / 1;
+  margin: 0 calc(-1 * var(--card-pad)) .7rem; object-fit: cover;
+  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
+}
 
 /* ---------- menu list (fountains page, contact rows) ---------- */
 .menu { border-top: 1px solid var(--line); }
