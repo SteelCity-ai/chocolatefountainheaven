@@ -1,6 +1,6 @@
 # Chocolate Fountain Heaven redesign
 
-Seven-page client-review draft for Paperclip STE-299, based on https://www.chocolatefountainheaven.com/ and its original photographs/content.
+Eight-page client-review draft for Paperclip STE-299, based on https://www.chocolatefountainheaven.com/ and its original photographs/content.
 
 Edit `site/` directly. It is a static site with no build step or new package dependencies. Serve that directory with an existing HTTP server. The existing Hermes preview uses port 4179; Mike's temporary local tunnel is http://127.0.0.1:4189.
 
