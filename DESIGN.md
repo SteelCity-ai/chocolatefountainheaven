@@ -17,6 +17,10 @@
 
 Use one H1 per page, labeled form fields, keyboard skip links and visible focus styles. The mobile menu reports its expanded state, moves focus inside, contains keyboard focus while open and restores focus on close. The gallery viewer supports keyboard opening, previous/next, Escape, contained focus and return to its originating photograph. Respect reduced motion.
 
+The How To page (STE-930) embeds the client's YouTube Short in a privacy-enhanced
+no-cookie player, sized 9:16 in one column with a written introduction beside it and a
+plain "Watch it on YouTube" fallback link under the text.
+
 All pages use the same dark-on-light header. Keep real business content and source images; client approval is required for final pricing and claims.
 
 ## Photo reuse
