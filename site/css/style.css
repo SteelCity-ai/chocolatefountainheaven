@@ -332,8 +332,12 @@ p { margin: 0 0 1.15em; }
 .dippers ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .7rem; }
 .dippers li { padding: .6rem 1.3rem; border-radius: 40px; font-size: .95rem; font-weight: 500; background: #fff; box-shadow: 0 6px 18px rgba(80, 40, 25, .08); transition: transform .3s var(--ease); }
 .dippers li:hover { transform: translateY(-4px) rotate(-1deg); }
-.dippers li:nth-child(4n+1) { background: var(--blush); } .dippers li:nth-child(4n+2) { background: var(--sun); }
-.dippers li:nth-child(4n+3) { background: var(--mint); } .dippers li:nth-child(4n) { background: var(--lilac); }
+.dippers li:nth-child(1) { background: var(--blush); }
+.dippers li:nth-child(2) { background: var(--sun); }
+.dippers li:nth-child(3) { background: var(--mint); }
+.dippers li:nth-child(4) { background: var(--lilac); }
+.dippers li:nth-child(5) { background: #d9ecf7; }
+.dippers li:nth-child(6) { background: #f7d9e8; }
 .dippers li span:last-child { display: none; }
 
 /* ---------- steps ---------- */
@@ -356,10 +360,6 @@ p { margin: 0 0 1.15em; }
 /* ---------- client video ---------- */
 .reveal-story { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(1.4rem, 3vw, 2.6rem); margin-top: 2.6rem; }
 .reveal-story > div { flex: 1 1 320px; min-width: 0; }
-.reveal-video { margin: 0; flex: 0 1 340px; max-width: 340px; }
-.reveal-video video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r); background: #15100d; box-shadow: 0 16px 40px rgba(80, 40, 25, .16); }
-.reveal-video figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .6rem 1rem; padding: .8rem .2rem 0; font-size: .74rem; font-weight: 600; color: var(--brass); }
-.reveal-video figcaption span:last-child { color: rgba(43, 23, 16, .55); font-weight: 500; }
 
 /* ---------- gallery page ---------- */
 .plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: clamp(.9rem, 2vw, 1.5rem); }
