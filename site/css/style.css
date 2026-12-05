@@ -332,8 +332,12 @@ p { margin: 0 0 1.15em; }
 .dippers ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .7rem; }
 .dippers li { padding: .6rem 1.3rem; border-radius: 40px; font-size: .95rem; font-weight: 500; background: #fff; box-shadow: 0 6px 18px rgba(80, 40, 25, .08); transition: transform .3s var(--ease); }
 .dippers li:hover { transform: translateY(-4px) rotate(-1deg); }
-.dippers li:nth-child(4n+1) { background: var(--blush); } .dippers li:nth-child(4n+2) { background: var(--sun); }
-.dippers li:nth-child(4n+3) { background: var(--mint); } .dippers li:nth-child(4n) { background: var(--lilac); }
+.dippers li:nth-child(1) { background: var(--blush); }
+.dippers li:nth-child(2) { background: var(--sun); }
+.dippers li:nth-child(3) { background: var(--mint); }
+.dippers li:nth-child(4) { background: var(--lilac); }
+.dippers li:nth-child(5) { background: #d9ecf7; }
+.dippers li:nth-child(6) { background: #f7d9e8; }
 .dippers li span:last-child { display: none; }
 
 /* ---------- steps ---------- */
