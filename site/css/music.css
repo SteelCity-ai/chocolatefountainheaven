@@ -1,0 +1,33 @@
+/* ==========================================================================
+   Background music control (STE-1096)
+   Bottom-left, small and quiet. The floating "Reserve a date" button keeps the
+   bottom-right corner, and the menu, gallery viewer and skip link all sit
+   above this control.
+   ========================================================================== */
+
+.music {
+  position: fixed; left: 20px; bottom: 20px; z-index: 820;
+  display: inline-flex; align-items: center; gap: .55rem;
+  padding: .6rem 1.05rem .6rem .8rem; border-radius: 50px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .94);
+  color: var(--ink); font-family: var(--sans); font-size: .82rem; font-weight: 600;
+  line-height: 1; cursor: pointer;
+  box-shadow: 0 10px 26px rgba(43, 23, 16, .18);
+  transition: background .3s var(--ease), color .3s var(--ease);
+}
+.music:hover { background: var(--ink); color: var(--cream); }
+.music.is-on { background: var(--ink); color: var(--cream); }
+.music[hidden] { display: none; }
+
+.music__icon { display: inline-flex; width: 16px; height: 16px; }
+.music__icon svg { width: 100%; height: 100%; fill: currentColor; }
+.music .icon-pause, .music.is-on .icon-play { display: none; }
+.music.is-on .icon-pause { display: block; }
+
+/* Narrow phones: icon only, so the control never collides with "Reserve a date". */
+@media (max-width: 520px) {
+  .music { padding: .7rem; }
+  .music__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@media print { .music { display: none; } }
