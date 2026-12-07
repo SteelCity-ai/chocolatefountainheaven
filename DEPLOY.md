@@ -5,25 +5,53 @@ Two static nginx containers on that host serve the same repository content: one 
 
 | | Review preview | Production |
 |---|---|---|
-| URL | https://cf.steelcity-ai.com | `www.chocolatefountainheaven.com` (DNS not yet switched) |
+| URL | https://cf.steelcity-ai.com | https://www.chocolatefountainheaven.com and the apex (live) |
 | Web root on host | `/opt/cf-preview/site` | `/opt/cf-prod/site` |
 | Container | `cf-web` (`nginx:alpine`, `127.0.0.1:8110`) | `cf-prod` (`nginx:alpine`, `127.0.0.1:8111`) |
 | Traefik router | `cf-preview` → `cf-preview-svc` | `cf-prod` + `cf-prod-apex` → `cf-prod-svc` |
-| DNS | Cloudflare A → 187.77.6.198 (DNS-only) | Apex + www → 187.77.6.198 **after** the nameserver handover |
+| DNS | A → 187.77.6.198 | Apex + www → 187.77.6.198 (live) |
 | TLS | Let's Encrypt via Traefik | Same, issued on first request after DNS moves |
 
 Both containers mount the site directory read-only and bind to loopback only; Traefik is the only public listener.
 
-## Publish a release (both targets)
+## The two targets are separate — never publish to both by accident
+
+Preview and production are two folders, two containers and two Traefik routes
+(`/docker/traefik/dynamic.yml`):
+
+- `cf.steelcity-ai.com` → `cf-preview-svc` → `127.0.0.1:8110` → `/opt/cf-preview/site`
+- `www.chocolatefountainheaven.com` and the apex → `cf-prod-svc` → `127.0.0.1:8111` → `/opt/cf-prod/site`
+
+There is no sync job between the folders. A preview publish changes the preview
+only; the public site keeps its own copy until someone publishes to production.
+The folders can therefore differ, and a page can be newer on the preview than on
+the public site. Compare hashes before telling anyone what is live.
+
+## Publish with the guarded script
 
 ```bash
-# from the canonical repo, on main
+# preview only - no customer impact
+tools/publish.sh preview site/gallery.html
+
+# production - refused unless Mike has approved and the flag is set
+CF_PRODUCTION_APPROVED=yes tools/publish.sh production site/gallery.html
+```
+
+The script writes to one target only, backs up the file it replaces
+(`<file>.bak-<stamp>`), and fails if the local file, the host file and the live
+response do not hash the same. A production publish without
+`CF_PRODUCTION_APPROVED=yes` exits with code 3 and changes nothing.
+
+Full-folder release, when that is what was approved:
+
+```bash
 git archive <sha> site | tar -x -C /tmp/cf-release
 tar -C /tmp/cf-release/site -czf - . | ssh root@172.18.0.1 \
   "tar -xzf - -C /opt/cf-prod/site"
 ```
 
-For the preview, use the same command with `/opt/cf-preview/site`.
+Use `/opt/cf-preview/site` for a preview-only folder release. Never run one
+command against both folders unless Mike approved a release to both.
 
 No container restart is needed; nginx serves the mounted directory. Then compare hashes:
 
