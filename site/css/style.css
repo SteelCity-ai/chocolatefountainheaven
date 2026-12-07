@@ -288,7 +288,8 @@ p { margin: 0 0 1.15em; }
 /* ---------- bento (home fountains) ---------- */
 .bento { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(280px, auto); gap: 18px; }
 .bento__card {
-  position: relative; border-radius: var(--r); overflow: hidden; padding: clamp(1.4rem, 2vw, 2rem);
+  --card-pad: clamp(1.4rem, 2vw, 2rem);
+  position: relative; border-radius: var(--r); overflow: hidden; padding: var(--card-pad);
   display: flex; flex-direction: column; justify-content: flex-end; background: #fff;
   box-shadow: 0 10px 36px rgba(80, 40, 25, .1);
   transition: transform .45s var(--ease), box-shadow .45s var(--ease);
@@ -310,6 +311,10 @@ p { margin: 0 0 1.15em; }
 .bento__card--gold { background: var(--gold); } .bento__card--gold p { color: #4f3305; }
 .bento__card--mint { background: var(--mint); } .bento__card--mint p { color: #204a2d; } .bento__card--mint .bento__price { color: #17592e; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
+/* product-shot card: photo bleeds to the top and side edges, text sits on the colour block below */
+.bento__card--shot { padding-top: 0; }
+.bento__card--shot > img { display: block; width: calc(100% + 2 * var(--card-pad)); margin: 0 calc(-1 * var(--card-pad)) 1.2rem; background: #fff; object-fit: contain; }
+.bento__card--berry.bento__card--shot > img { aspect-ratio: 2 / 1; }
 
 /* ---------- menu list (fountains page, contact rows) ---------- */
 .menu { border-top: 1px solid var(--line); }
