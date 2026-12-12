@@ -11,6 +11,8 @@
   var button = form.querySelector('button[type="submit"]');
   var buttonLabel = button ? button.textContent : '';
   var submissionId = newId();
+  var lastSubmission = null;
+  var retryButton = null;
 
   function newId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -38,6 +40,23 @@
     button.textContent = busy ? 'Sending…' : buttonLabel;
   }
 
+  function ensureRetryButton() {
+    if (retryButton || !statusEl) return retryButton;
+    retryButton = document.createElement('button');
+    retryButton.type = 'button';
+    retryButton.className = 'btn btn--ghost form__retry';
+    retryButton.textContent = 'Retry receipt';
+    retryButton.hidden = true;
+    retryButton.addEventListener('click', retryReceipt);
+    statusEl.insertAdjacentElement('afterend', retryButton);
+    return retryButton;
+  }
+
+  function showRetry(show) {
+    var control = ensureRetryButton();
+    if (control) control.hidden = !show;
+  }
+
   function collect() {
     var data = {
       form: form.getAttribute('data-form-name') || 'website',
@@ -62,6 +81,67 @@
     return 'We could not send your inquiry just now. Please try again, or call 724-339-9658.';
   }
 
+  function acceptedMessage(body) {
+    if (body.receipt) {
+      return body.preview
+        ? 'Thank you — this preview accepted the inquiry and simulated a receipt to your email.'
+        : 'Thank you — your inquiry was sent. A receipt was sent to your email.';
+    }
+    if (body.receiptReason === 'delivery_failed') {
+      return body.preview
+        ? 'The preview accepted the inquiry, but the simulated receipt failed.'
+        : 'Your inquiry was received, but the receipt email could not be sent.';
+    }
+    return 'Your inquiry was received. A receipt email was not sent.';
+  }
+
+  function applyResult(result) {
+    var body = result.body || {};
+    if (result.status === 200 && body.accepted) {
+      lastSubmission = body.submissionId || lastSubmission;
+      setStatus(acceptedMessage(body), body.receipt ? 'success' : 'warning');
+      showRetry(!body.receipt && body.receiptReason === 'delivery_failed');
+      return true;
+    }
+    setStatus(messageFor(result.status), 'error');
+    showRetry(false);
+    return false;
+  }
+
+  function post(body) {
+    return fetch('/api/inquiry', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CFH-Inquiry': '1'
+      },
+      body: JSON.stringify(body)
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        return { status: response.status, body: payload };
+      });
+    });
+  }
+
+  function retryReceipt() {
+    if (!lastSubmission || !retryButton) return;
+    retryButton.disabled = true;
+    setStatus('Retrying the receipt…', '');
+    post({ submissionId: lastSubmission, retryReceipt: true }).then(function (result) {
+      var body = result.body || {};
+      if (result.status === 200 && body.accepted) {
+        setStatus(acceptedMessage(body), body.receipt ? 'success' : 'warning');
+        showRetry(!body.receipt && body.receiptReason === 'delivery_failed');
+      } else {
+        setStatus('The receipt still could not be sent. The inquiry was received.', 'warning');
+      }
+    }).catch(function () {
+      setStatus('The receipt still could not be sent. The inquiry was received.', 'warning');
+    }).then(function () {
+      if (retryButton) retryButton.disabled = false;
+    });
+  }
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
     if (form.getAttribute('aria-busy') === 'true') return;
@@ -71,32 +151,19 @@
       return;
     }
 
+    showRetry(false);
     setBusy(true);
     setStatus('Sending your inquiry…', '');
 
-    fetch('/api/inquiry', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CFH-Inquiry': '1'
-      },
-      body: JSON.stringify(collect())
-    }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (body) {
-        return { status: response.status, body: body };
-      });
-    }).then(function (result) {
-      if (result.status === 200 && result.body && result.body.accepted) {
+    post(collect()).then(function (result) {
+      var accepted = applyResult(result);
+      if (accepted && result.body && result.body.accepted) {
         submissionId = newId();
         form.reset();
-        setStatus(result.body.preview
-          ? 'Thank you — this preview accepted the inquiry. No email was sent.'
-          : 'Thank you — your inquiry was sent. We will reply to the email you gave us.', 'success');
-      } else {
-        setStatus(messageFor(result.status), 'error');
       }
     }).catch(function () {
       setStatus(messageFor(0), 'error');
+      showRetry(false);
     }).then(function () {
       setBusy(false);
     });

@@ -2,14 +2,19 @@
 """Chocolate Fountain Heaven inquiry endpoint.
 
 One small, dependency-free HTTP service that accepts the Home and Contact
-forms, validates the input, and hands the message to an email transport.
+forms, validates the input, and hands two separate messages to a transport:
+
+1. the inquiry to the fixed business mailbox;
+2. a short fixed receipt to the visitor's validated address, only after the
+   inquiry was accepted.
 
 Two transports are built in:
 
-* ``mock`` (default) writes the accepted message to a private local directory.
+* ``mock`` (default) writes each accepted message to a private local directory.
   It never contacts a mail server. Previews use this transport.
 * ``smtp`` sends through Hostinger Email with a fixed From and To mailbox.
-  The visitor's address is used only as Reply-To.
+  The visitor's address is used only as Reply-To on the inquiry, and as the
+  receipt recipient. The receipt contains no submitted text.
 
 The service also serves the static site when ``CFH_SITE_DIR`` is set, which
 makes an isolated local preview possible. In the VPS preview only
@@ -43,6 +48,18 @@ from urllib.parse import unquote, urlsplit
 MAILBOX = "info@chocolatefountainheaven.com"
 SMTP_HOST = "smtp.hostinger.com"
 SMTP_PORT = 465
+
+RECEIPT_SUBJECT = "Chocolate Fountain Heaven received your inquiry"
+RECEIPT_BODY = (
+    "Thank you for writing to Chocolate Fountain Heaven.\n\n"
+    "We received your inquiry and will reply to this email address.\n\n"
+    "This is an automatic receipt. It is not a booking confirmation and does "
+    "not reserve a date.\n\n"
+    "Chocolate Fountain Heaven\n"
+    "724-339-9658\n"
+    "info@chocolatefountainheaven.com\n"
+    "117 Middleground Pl, Cranberry Twp, PA 16066\n"
+)
 
 MAX_BODY = 32_768
 MAX_NOTES = 4_000
@@ -150,7 +167,7 @@ def validate(payload: object) -> dict:
     data["form"] = _single_line(payload.get("form"), 20) or "website"
 
     data["name"] = data["name"] or ""
-    data["email"] = _email(data["email"])
+    data["email"] = _email(data["email"]).lower()
     if not data["name"]:
         raise InputError("Add your name.")
 
@@ -195,6 +212,17 @@ def message_for(data: dict) -> EmailMessage:
     return message
 
 
+def receipt_for(email: str) -> EmailMessage:
+    """Fixed receipt. It contains no submitted fields, name, date or notes."""
+    message = EmailMessage()
+    message["Subject"] = RECEIPT_SUBJECT
+    message["From"] = f"Chocolate Fountain Heaven <{MAILBOX}>"
+    message["To"] = email
+    message["Reply-To"] = MAILBOX
+    message.set_content(RECEIPT_BODY)
+    return message
+
+
 class Config:
     def __init__(self, env: dict | None = None):
         env = os.environ if env is None else env
@@ -216,6 +244,13 @@ class Config:
         self.rate_window_long = int(env.get("CFH_RATE_LONG_SECONDS", "3600"))
         self.rate_limit_long = int(env.get("CFH_RATE_LONG_MAX", "20"))
         self.dedupe_seconds = int(env.get("CFH_DEDUPE_SECONDS", "1800"))
+        self.submission_ttl = int(env.get("CFH_SUBMISSION_TTL_SECONDS", "86400"))
+        self.recipient_short_window = int(env.get("CFH_RECIPIENT_SHORT_SECONDS", "600"))
+        self.recipient_short_limit = int(env.get("CFH_RECIPIENT_SHORT_MAX", "3"))
+        self.recipient_long_window = int(env.get("CFH_RECIPIENT_LONG_SECONDS", "86400"))
+        self.recipient_long_limit = int(env.get("CFH_RECIPIENT_LONG_MAX", "10"))
+        self.receipt_global_window = int(env.get("CFH_RECEIPT_GLOBAL_SECONDS", "3600"))
+        self.receipt_global_limit = int(env.get("CFH_RECEIPT_GLOBAL_MAX", "50"))
         self.smtp_password = self._password(env)
 
         if self.transport == "smtp" and not self.smtp_password:
@@ -245,15 +280,22 @@ class InquiryServer(ThreadingHTTPServer):
     def __init__(self, config: Config):
         self.config = config
         self.lock = threading.Lock()
+        self.delivery_lock = threading.Lock()
         self.hits: dict[str, deque] = {}
-        self.seen: OrderedDict[str, tuple[float, int, dict]] = OrderedDict()
+        self.recipient_hits: dict[str, deque] = {}
+        self.receipt_hits: deque = deque()
+        self.records: OrderedDict[str, dict] = OrderedDict()
+        self.content_index: dict[str, str] = {}
         self.outbox_dir = config.mock_dir
+        self.inquiry_dir = self.outbox_dir / "inquiry"
+        self.receipt_dir = self.outbox_dir / "receipt"
         if config.transport == "mock":
-            self.outbox_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-            try:
-                os.chmod(self.outbox_dir, 0o700)
-            except OSError:
-                pass
+            for directory in (self.outbox_dir, self.inquiry_dir, self.receipt_dir):
+                directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+                try:
+                    os.chmod(directory, 0o700)
+                except OSError:
+                    pass
         super().__init__((config.host, config.port), InquiryHandler)
 
     # -- rate limiting -------------------------------------------------
@@ -272,55 +314,118 @@ class InquiryServer(ThreadingHTTPServer):
             queue.append(now)
             return True, 0
 
-    # -- idempotency ---------------------------------------------------
-    def previous(self, key: str) -> tuple[int, dict] | None:
+    def allow_receipt(self, email: str) -> bool:
+        """Limit receipts per recipient and in total, so the service is not a relay."""
+        now = time.monotonic()
+        key = email.strip().lower()
+        with self.lock:
+            queue = self.recipient_hits.setdefault(key, deque())
+            while queue and now - queue[0] > self.config.recipient_long_window:
+                queue.popleft()
+            short = sum(1 for stamp in queue if now - stamp <= self.config.recipient_short_window)
+            if short >= self.config.recipient_short_limit:
+                return False
+            if len(queue) >= self.config.recipient_long_limit:
+                return False
+            while self.receipt_hits and now - self.receipt_hits[0] > self.config.receipt_global_window:
+                self.receipt_hits.popleft()
+            if len(self.receipt_hits) >= self.config.receipt_global_limit:
+                return False
+            queue.append(now)
+            self.receipt_hits.append(now)
+            return True
+
+    # -- submission records -------------------------------------------
+    def prune_locked(self, now: float) -> None:
+        while self.records:
+            submission, record = next(iter(self.records.items()))
+            if now - record["created"] <= self.config.submission_ttl:
+                break
+            self.records.popitem(last=False)
+            for digest, value in list(self.content_index.items()):
+                if value == submission:
+                    self.content_index.pop(digest, None)
+
+    def record(self, submission: str) -> dict | None:
         now = time.monotonic()
         with self.lock:
-            while self.seen:
-                oldest_key, (stamp, _, _) = next(iter(self.seen.items()))
-                if now - stamp <= self.config.dedupe_seconds:
-                    break
-                self.seen.popitem(last=False)
-            entry = self.seen.get(key)
-            if entry:
-                self.seen.move_to_end(key)
-                return entry[1], entry[2]
-        return None
+            self.prune_locked(now)
+            record = self.records.get(submission)
+            if record:
+                self.records.move_to_end(submission)
+            return record
 
-    def remember(self, key: str, status: int, response: dict) -> None:
+    def record_for_content(self, digest: str) -> dict | None:
+        now = time.monotonic()
         with self.lock:
-            self.seen[key] = (time.monotonic(), status, response)
-            self.seen.move_to_end(key)
-            while len(self.seen) > 2_000:
-                self.seen.popitem(last=False)
+            self.prune_locked(now)
+            submission = self.content_index.get(digest)
+            return self.records.get(submission) if submission else None
+
+    def remember(self, submission: str, digest: str, email: str) -> dict:
+        record = {
+            "submissionId": submission,
+            "email": email,
+            "created": time.monotonic(),
+            "inquiry": True,
+            "receipt": False,
+            "receiptReason": None,
+        }
+        with self.lock:
+            self.records[submission] = record
+            self.records.move_to_end(submission)
+            self.content_index[digest] = submission
+            while len(self.records) > 2_000:
+                old, _ = self.records.popitem(last=False)
+                for key, value in list(self.content_index.items()):
+                    if value == old:
+                        self.content_index.pop(key, None)
+        return record
 
     # -- transports ----------------------------------------------------
-    def deliver(self, data: dict) -> None:
-        message = message_for(data)
-        if self.config.transport == "mock":
-            record = {
-                "acceptedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "transport": "mock",
-                "from": message["From"],
-                "to": message["To"],
-                "replyTo": message["Reply-To"],
-                "subject": message["Subject"],
-                "text": message.get_content(),
-            }
-            name = f"inquiry-{int(time.time())}-{uuid.uuid4().hex[:12]}.json"
-            path = self.outbox_dir / name
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump(record, handle, ensure_ascii=False, indent=2)
-                handle.write("\n")
-            return
+    def _write_mock(self, kind: str, message: EmailMessage, submission: str) -> str:
+        delivery = uuid.uuid4().hex[:12]
+        record = {
+            "acceptedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "transport": "mock",
+            "kind": kind,
+            "submissionId": submission,
+            "deliveryId": delivery,
+            "from": message["From"],
+            "to": message["To"],
+            "replyTo": message["Reply-To"],
+            "subject": message["Subject"],
+            "text": message.get_content(),
+        }
+        directory = self.inquiry_dir if kind == "inquiry" else self.receipt_dir
+        path = directory / f"{kind}-{int(time.time())}-{delivery}.json"
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        return delivery
 
+    def _send_smtp(self, message: EmailMessage) -> None:
         context = ssl.create_default_context()
         with smtplib.SMTP_SSL(
             SMTP_HOST, SMTP_PORT, timeout=15, context=context
         ) as client:
             client.login(MAILBOX, self.config.smtp_password)
             client.send_message(message)
+
+    def deliver_inquiry(self, data: dict) -> str:
+        message = message_for(data)
+        if self.config.transport == "mock":
+            return self._write_mock("inquiry", message, data["_submission_id"])
+        self._send_smtp(message)
+        return "smtp"
+
+    def deliver_receipt(self, email: str, submission: str) -> str:
+        message = receipt_for(email)
+        if self.config.transport == "mock":
+            return self._write_mock("receipt", message, submission)
+        self._send_smtp(message)
+        return "smtp"
 
 
 class InquiryHandler(BaseHTTPRequestHandler):
@@ -371,6 +476,32 @@ class InquiryHandler(BaseHTTPRequestHandler):
             return False
         return origin in self.server.config.allowed_origins
 
+    def result(self, record: dict, duplicate: bool = False) -> dict:
+        return {
+            "ok": True,
+            "accepted": True,
+            "preview": self.server.config.transport == "mock",
+            "receipt": bool(record.get("receipt")),
+            "receiptReason": record.get("receiptReason"),
+            "submissionId": record["submissionId"],
+            "duplicate": duplicate,
+        }
+
+    def send_receipt(self, record: dict) -> None:
+        """Attempt one receipt. The inquiry record is never lost on failure."""
+        if record.get("receipt"):
+            return
+        if not self.server.allow_receipt(record["email"]):
+            record["receiptReason"] = "rate_limited"
+            return
+        try:
+            self.server.deliver_receipt(record["email"], record["submissionId"])
+            record["receipt"] = True
+            record["receiptReason"] = None
+        except Exception as error:  # transport failures must not leak details
+            record["receiptReason"] = "delivery_failed"
+            print(f"Receipt transport failed ({type(error).__name__})", file=sys.stderr, flush=True)
+
     # -- routing -------------------------------------------------------
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -420,43 +551,60 @@ class InquiryHandler(BaseHTTPRequestHandler):
 
         try:
             payload = json.loads(self.rfile.read(length))
-            data = validate(payload)
+            retry_receipt = bool(payload.get("retryReceipt")) if isinstance(payload, dict) else False
+            if retry_receipt:
+                submission = _single_line(payload.get("submissionId"), 36).lower()
+                if not UUID_RE.fullmatch(submission):
+                    raise InputError("The receipt could not be identified.")
+            else:
+                data = validate(payload)
         except (ValueError, UnicodeDecodeError):
             self.send_json(400, {"error": "Check the form fields and try again."})
             return
 
+        if retry_receipt:
+            with self.server.delivery_lock:
+                record = self.server.record(submission)
+                if not record:
+                    self.send_json(404, {
+                        "error": "This receipt can no longer be retried. Please send a new inquiry.",
+                    })
+                    return
+                self.send_receipt(record)
+                self.send_json(200, self.result(record, duplicate=True))
+            return
+
         if data.get("_drop"):
-            self.send_json(200, {"ok": True, "accepted": True})
+            self.send_json(200, {"ok": True, "accepted": True, "preview": True, "receipt": True})
             return
 
         submission = data["_submission_id"]
         digest = hashlib.sha256(
             json.dumps({k: v for k, v in data.items() if not k.startswith("_")}, sort_keys=True).encode()
         ).hexdigest()
-        keys = (f"id:{submission}", f"body:{digest}")
-        for key in keys:
-            previous = self.server.previous(key)
-            if previous:
-                status, response = previous
-                self.send_json(status, {**response, "duplicate": True})
+
+        with self.server.delivery_lock:
+            record = self.server.record(submission) or self.server.record_for_content(digest)
+            if record:
+                self.send_receipt(record)
+                self.send_json(200, self.result(record, duplicate=True))
                 return
 
-        try:
-            self.server.deliver(data)
-        except Exception as error:  # transport failures must not leak details
-            print(f"Inquiry transport failed ({type(error).__name__})", file=sys.stderr, flush=True)
-            self.send_json(502, {"error": "The inquiry could not be sent. Please try again."})
-            return
+            try:
+                self.server.deliver_inquiry(data)
+            except Exception as error:  # transport failures must not leak details
+                print(f"Inquiry transport failed ({type(error).__name__})", file=sys.stderr, flush=True)
+                self.send_json(502, {"error": "The inquiry could not be sent. Please try again."})
+                return
 
-        response = {
-            "ok": True,
-            "accepted": True,
-            "preview": self.server.config.transport == "mock",
-        }
-        for key in keys:
-            self.server.remember(key, 200, response)
-        print(f"Inquiry accepted id={submission[:8]} transport={self.server.config.transport}", flush=True)
-        self.send_json(200, response)
+            record = self.server.remember(submission, digest, data["email"])
+            self.send_receipt(record)
+            print(
+                f"Inquiry accepted id={submission[:8]} transport={self.server.config.transport} "
+                f"receipt={record['receipt']}",
+                flush=True,
+            )
+            self.send_json(200, self.result(record))
 
     # -- static preview ------------------------------------------------
     def serve_static(self, path: str, head: bool = False):

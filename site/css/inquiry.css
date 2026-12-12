@@ -27,6 +27,16 @@
   font-weight: 600;
 }
 
+.form__status[data-state="warning"] {
+  color: #ffd28a;
+  font-weight: 600;
+}
+
+.form__retry {
+  justify-self: start;
+  margin-top: -.7rem;
+}
+
 .form[aria-busy="true"] .btn {
   opacity: .72;
   cursor: progress;

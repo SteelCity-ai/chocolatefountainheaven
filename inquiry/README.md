@@ -1,15 +1,23 @@
 # Direct inquiry endpoint (preview)
 
 The Home and Contact forms post to `/api/inquiry`. A small Python service
-validates the inquiry and hands it to one of two transports:
+validates the inquiry and sends two separate messages:
+
+1. the inquiry to the fixed business mailbox;
+2. a short fixed receipt to the visitor's validated address, only after the
+   inquiry was accepted.
+
+The receipt has a fixed site-branded subject and body. It contains no submitted
+message, name, date, phone or notes. It is not a booking confirmation.
 
 | Transport | Used by | Behaviour |
 |---|---|---|
-| `mock` (default) | Preview | Writes the accepted message to a private local outbox. Never contacts a mail server. |
+| `mock` (default) | Preview | Writes each accepted message to a private local outbox. Never contacts a mail server. |
 | `smtp` | Production, after approval | Sends through Hostinger Email (`smtp.hostinger.com`, port 465, TLS). |
 
 The mailbox is fixed in code: `info@chocolatefountainheaven.com` is both From
-and To. The visitor's address is used only as `Reply-To`.
+and To on the inquiry. The visitor's address is the inquiry `Reply-To` and the
+receipt recipient. The receipt `Reply-To` is the business mailbox.
 
 ## What is enforced
 
@@ -21,9 +29,13 @@ and To. The visitor's address is used only as `Reply-To`.
   post cannot set that header.
 - Per-IP rate limit: 5 submissions per 10 minutes, 20 per hour. `429` includes
   `Retry-After`.
-- Duplicate protection: a submission id is remembered for 30 minutes; identical
-  content is also deduplicated. The browser disables the button while sending
-  and reuses the same id after a failure.
+- Per-recipient receipt limit: 3 per 10 minutes, 10 per day. A global cap of 50
+  receipts per hour also applies. A suppressed receipt never blocks the inquiry.
+- Duplicate protection: a submission id and identical content are remembered.
+  Repeating a submission never sends the inquiry again; it can retry a failed
+  receipt only.
+- Two delivery states per submission: inquiry accepted, then receipt sent,
+  suppressed or failed. A receipt failure does not lose the inquiry.
 - A hidden honeypot field is dropped without an error.
 - The response never repeats visitor input, and request bodies are not logged.
 
@@ -49,6 +61,13 @@ Environment:
 | `CFH_RATE_LONG_MAX` | `20` | Submissions per long window. |
 | `CFH_RATE_LONG_SECONDS` | `3600` | Long window. |
 | `CFH_DEDUPE_SECONDS` | `1800` | Idempotency memory. |
+| `CFH_SUBMISSION_TTL_SECONDS` | `86400` | How long a receipt retry can find its inquiry. |
+| `CFH_RECIPIENT_SHORT_MAX` | `3` | Receipts per recipient in the short window. |
+| `CFH_RECIPIENT_SHORT_SECONDS` | `600` | Recipient short window. |
+| `CFH_RECIPIENT_LONG_MAX` | `10` | Receipts per recipient per day. |
+| `CFH_RECIPIENT_LONG_SECONDS` | `86400` | Recipient long window. |
+| `CFH_RECEIPT_GLOBAL_MAX` | `50` | Receipts per hour across all recipients. |
+| `CFH_RECEIPT_GLOBAL_SECONDS` | `3600` | Global receipt window. |
 
 ## Tests
 
@@ -68,9 +87,15 @@ Files:
 - `/etc/systemd/system/cfh-inquiry-preview.service`
 - Traefik router `cf-inquiry` for `Host(cf.steelcity-ai.com) && PathPrefix(/api/inquiry)`
   to `http://127.0.0.1:8113`.
+- Mock outbox: `/var/lib/cfh-inquiry/outbox/inquiry` and
+  `/var/lib/cfh-inquiry/outbox/receipt`.
 
 The static pages stay on `cf-web` at `/opt/cf-preview/site`. Only the form
 markup, `css/inquiry.css`, `js/inquiry.js` and `js/main.js` change there.
+
+If the receipt directory cannot be written, the inquiry is still accepted and
+the form offers a receipt retry. The retry sends only the receipt and never
+repeats the inquiry.
 
 Rollback:
 
