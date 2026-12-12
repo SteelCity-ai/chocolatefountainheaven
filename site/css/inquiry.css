@@ -1,0 +1,33 @@
+/* Inquiry form submission state. Keeps the existing form layout unchanged. */
+
+.form__trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.form__status {
+  margin: 0;
+  min-height: 1.35em;
+  font-family: var(--sans);
+  font-size: .9rem;
+  line-height: 1.45;
+  color: rgba(244, 236, 221, .85);
+}
+
+.form__status[data-state="success"] {
+  color: var(--brass-lt, #f7b32b);
+  font-weight: 600;
+}
+
+.form__status[data-state="error"] {
+  color: #ffc2c2;
+  font-weight: 600;
+}
+
+.form[aria-busy="true"] .btn {
+  opacity: .72;
+  cursor: progress;
+}

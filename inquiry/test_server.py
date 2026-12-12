@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Focused tests for the CFH inquiry endpoint. Synthetic data only."""
+
+import http.client
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import unittest
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import server  # noqa: E402
+
+
+def payload(**overrides):
+    base = {
+        "name": "Test Visitor",
+        "email": "visitor@example.test",
+        "phone": "555-0100",
+        "date": "2027-06-12",
+        "guests": "80",
+        "notes": "Synthetic preview test. No real customer data.",
+        "form": "contact",
+        "submissionId": str(uuid.uuid4()),
+        "website": "",
+    }
+    base.update(overrides)
+    return base
+
+
+class EndpointCase(unittest.TestCase):
+    rate_short = 5
+    rate_long = 20
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        (root / "site").mkdir()
+        (root / "site" / "index.html").write_text("<h1>preview</h1>", encoding="utf-8")
+        self.config = server.Config(
+            {
+                "CFH_TRANSPORT": "mock",
+                "CFH_MOCK_DIR": str(root / "outbox"),
+                "CFH_SITE_DIR": str(root / "site"),
+                "CFH_ALLOWED_ORIGINS": "https://cf.steelcity-ai.com",
+                "CFH_RATE_SHORT_MAX": str(self.rate_short),
+                "CFH_RATE_LONG_MAX": str(self.rate_long),
+                "CFH_LISTEN_PORT": "0",
+            }
+        )
+        self.server = server.InquiryServer(self.config)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.port = self.server.server_address[1]
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+        self.temp.cleanup()
+
+    def request(self, method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        defaults = {
+            "Origin": "https://cf.steelcity-ai.com",
+            "X-CFH-Inquiry": "1",
+            "Content-Type": "application/json",
+        }
+        defaults.update(headers or {})
+        data = json.dumps(body).encode() if body is not None else None
+        connection.request(method, path, body=data, headers=defaults)
+        response = connection.getresponse()
+        raw = response.read()
+        connection.close()
+        parsed = json.loads(raw) if raw and response.getheader("Content-Type", "").startswith("application/json") else raw
+        return response.status, parsed, dict(response.getheaders())
+
+    def outbox(self):
+        return sorted((Path(self.temp.name) / "outbox").glob("*.json"))
+
+    def test_accepts_contact_and_writes_one_message(self):
+        status, body, _ = self.request("POST", "/api/inquiry", payload())
+        self.assertEqual(status, 200)
+        self.assertTrue(body["accepted"])
+        files = self.outbox()
+        self.assertEqual(len(files), 1)
+        record = json.loads(files[0].read_text())
+        self.assertEqual(record["to"], server.MAILBOX)
+        self.assertEqual(record["from"], f"Chocolate Fountain Heaven Website <{server.MAILBOX}>")
+        self.assertEqual(record["replyTo"], "visitor@example.test")
+        self.assertIn("Name: Test Visitor", record["text"])
+        self.assertIn("Synthetic preview test", record["text"])
+        self.assertEqual(oct(files[0].stat().st_mode & 0o777), "0o600")
+
+    def test_same_submission_is_not_sent_twice(self):
+        body = payload()
+        first, _, _ = self.request("POST", "/api/inquiry", body)
+        second, reply, _ = self.request("POST", "/api/inquiry", body)
+        self.assertEqual(first, 200)
+        self.assertEqual(second, 200)
+        self.assertTrue(reply["duplicate"])
+        self.assertEqual(len(self.outbox()), 1)
+
+    def test_different_submission_with_same_text_is_deduped(self):
+        first = payload()
+        second = payload()
+        self.request("POST", "/api/inquiry", first)
+        status, reply, _ = self.request("POST", "/api/inquiry", second)
+        self.assertEqual(status, 200)
+        self.assertTrue(reply["duplicate"])
+        self.assertEqual(len(self.outbox()), 1)
+
+    def test_bad_email_is_rejected_without_echoing_it(self):
+        status, body, _ = self.request("POST", "/api/inquiry", payload(email="not-an-address"))
+        self.assertEqual(status, 400)
+        self.assertNotIn("not-an-address", json.dumps(body))
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_header_injection_is_rejected(self):
+        status, _, _ = self.request(
+            "POST", "/api/inquiry", payload(email="visitor@example.test\r\nBcc: evil@example.test")
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_oversized_notes_are_rejected(self):
+        status, _, _ = self.request("POST", "/api/inquiry", payload(notes="x" * 4001))
+        self.assertEqual(status, 400)
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_oversized_body_is_rejected_before_parsing(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request(
+            "POST",
+            "/api/inquiry",
+            body=b"{" + b" " * server.MAX_BODY + b"}",
+            headers={
+                "Origin": "https://cf.steelcity-ai.com",
+                "X-CFH-Inquiry": "1",
+                "Content-Type": "application/json",
+            },
+        )
+        response = connection.getresponse()
+        response.read()
+        connection.close()
+        self.assertEqual(response.status, 413)
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_wrong_origin_is_rejected(self):
+        status, _, _ = self.request(
+            "POST", "/api/inquiry", payload(), {"Origin": "https://evil.example"}
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_missing_custom_header_is_rejected(self):
+        status, _, _ = self.request("POST", "/api/inquiry", payload(), {"X-CFH-Inquiry": ""})
+        self.assertEqual(status, 403)
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_wrong_content_type_is_rejected(self):
+        status, _, _ = self.request(
+            "POST", "/api/inquiry", payload(), {"Content-Type": "text/plain"}
+        )
+        self.assertEqual(status, 415)
+
+    def test_honeypot_is_dropped_quietly(self):
+        status, body, _ = self.request("POST", "/api/inquiry", payload(website="spam"))
+        self.assertEqual(status, 200)
+        self.assertTrue(body["accepted"])
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_rate_limit_returns_retry_after(self):
+        for _ in range(self.rate_short):
+            status, _, _ = self.request("POST", "/api/inquiry", payload())
+            self.assertEqual(status, 200)
+        status, body, headers = self.request("POST", "/api/inquiry", payload())
+        self.assertEqual(status, 429)
+        self.assertIn("Retry-After", headers)
+        self.assertIn("724-339-9658", body["error"])
+
+    def test_transport_failure_returns_retry_state(self):
+        def broken(_data):
+            raise TimeoutError("synthetic transport failure")
+
+        self.server.deliver = broken
+        status, body, _ = self.request("POST", "/api/inquiry", payload())
+        self.assertEqual(status, 502)
+        self.assertNotIn("TimeoutError", json.dumps(body))
+        self.assertEqual(len(self.outbox()), 0)
+
+    def test_health_has_no_secret(self):
+        status, body, _ = self.request("GET", "/api/inquiry/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"ok": True, "transport": "mock"})
+
+    def test_static_preview_and_traversal(self):
+        status, body, _ = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"preview", body)
+        status, _, _ = self.request("GET", "/..%2fserver.py")
+        self.assertEqual(status, 404)
+
+    def test_smtp_message_uses_fixed_mailbox_and_reply_to(self):
+        config = server.Config(
+            {
+                "CFH_TRANSPORT": "smtp",
+                "CFH_SMTP_PASSWORD": "synthetic-app-password",
+                "CFH_ALLOWED_ORIGINS": "https://cf.steelcity-ai.com",
+                "CFH_MOCK_DIR": str(Path(self.temp.name) / "unused"),
+            }
+        )
+        delivered = {}
+
+        class FakeSMTP:
+            def __init__(self, host, port, timeout=None, context=None):
+                delivered["host"] = host
+                delivered["port"] = port
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def login(self, user, password):
+                delivered["user"] = user
+                delivered["password"] = password
+
+            def send_message(self, message):
+                delivered["message"] = message
+
+        original = server.smtplib.SMTP_SSL
+        server.smtplib.SMTP_SSL = FakeSMTP
+        try:
+            with server.InquiryServer(config) as smtp_server:
+                data = server.validate(payload())
+                smtp_server.deliver(data)
+        finally:
+            server.smtplib.SMTP_SSL = original
+
+        self.assertEqual(delivered["host"], "smtp.hostinger.com")
+        self.assertEqual(delivered["port"], 465)
+        self.assertEqual(delivered["user"], server.MAILBOX)
+        message = delivered["message"]
+        self.assertEqual(message["To"], server.MAILBOX)
+        self.assertEqual(message["Reply-To"], "visitor@example.test")
+        self.assertIn(server.MAILBOX, message["From"])
+        self.assertNotIn("visitor@example.test", message["From"])
+
+    def test_config_refuses_smtp_without_password(self):
+        with self.assertRaises(SystemExit):
+            server.Config({"CFH_TRANSPORT": "smtp"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

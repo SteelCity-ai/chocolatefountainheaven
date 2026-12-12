@@ -1,0 +1,25 @@
+[Unit]
+Description=Chocolate Fountain Heaven inquiry preview endpoint
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=cfh-inquiry
+StateDirectoryMode=0700
+EnvironmentFile=/etc/cfh-inquiry.env
+ExecStart=/usr/bin/python3 /opt/cfh-inquiry/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+# Preview uses the mock transport only and never needs outbound mail.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
