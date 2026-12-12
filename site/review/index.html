@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Website walkthrough | Chocolate Fountain Heaven</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="review.js?v=2" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="../">Chocolate Fountain Heaven</a>
+    <span class="mode">Preview walkthrough</span>
+  </header>
+  <main>
+    <nav aria-label="Pages to review"><ol id="pages" class="pages"></ol></nav>
+    <div class="workspace">
+      <section class="site" aria-labelledby="page-name">
+        <div class="site-bar">
+          <h1 id="page-name">Home</h1>
+          <a id="open-page" href="../" target="_blank" rel="noopener">Open full page <span aria-hidden="true">↗</span></a>
+        </div>
+        <iframe id="site-preview" title="Home preview" sandbox="allow-scripts" referrerpolicy="same-origin"></iframe>
+      </section>
+      <section class="assistant" aria-labelledby="assistant-title">
+        <header class="assistant-header">
+          <div>
+            <h2 id="assistant-title">Website change assistant</h2>
+            <p id="progress"></p>
+          </div>
+        </header>
+        <div id="messages" class="messages" role="log" aria-label="Conversation"></div>
+        <p id="save-status" class="feedback" role="status"></p>
+        <form id="chat-form">
+          <label for="message" class="sr-only">Your change or question for this page</label>
+          <div class="composer">
+            <textarea id="message" rows="2" maxlength="2000" placeholder="Describe a change or ask a question…"></textarea>
+            <button id="add-message" type="submit" class="add">Send</button>
+          </div>
+        </form>
+        <div class="actions">
+          <button id="back" class="secondary" type="button">Back</button>
+          <button id="next" type="button">Next page <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="review" aria-labelledby="review-title">
+    <div class="review-head">
+      <h2 id="review-title">Review your changes</h2>
+      <button id="close-review" class="secondary" type="button">Keep editing</button>
+    </div>
+    <p>Send this list to the website team so they can prepare the changes for preview.</p>
+    <div id="brief" class="brief"></div>
+    <div class="review-actions">
+      <button id="submit" type="button">Send update request</button>
+      <button id="copy" type="button" class="secondary">Copy changes</button>
+      <button id="download" type="button" class="secondary">Download</button>
+      <button id="start-over" type="button" class="secondary" hidden>Start another review</button>
+    </div>
+    <p id="review-status" class="feedback" role="status"></p>
+  </dialog>
+  <dialog id="edit-note" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <div class="review-head">
+        <h2 id="edit-title">Edit note</h2>
+        <button id="cancel-edit" class="secondary" type="button">Cancel</button>
+      </div>
+      <label for="edit-text" class="sr-only">Change note</label>
+      <textarea id="edit-text" rows="5" maxlength="2000" required></textarea>
+      <div class="review-actions">
+        <button type="submit">Save note</button>
+        <button id="remove-note" class="secondary" type="button">Remove note</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
+
