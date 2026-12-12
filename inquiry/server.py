@@ -355,10 +355,12 @@ class InquiryHandler(BaseHTTPRequestHandler):
         remote = self.client_address[0]
         if remote in {"127.0.0.1", "::1"}:
             forwarded = self.headers.get("X-Forwarded-For", "")
-            first = forwarded.split(",")[0].strip()
-            if first:
+            # Traefik appends the address it observed, so the last entry is the
+            # one we can trust. Earlier entries may have been sent by a client.
+            nearest = forwarded.split(",")[-1].strip()
+            if nearest:
                 try:
-                    return str(ipaddress.ip_address(first))
+                    return str(ipaddress.ip_address(nearest))
                 except ValueError:
                     pass
         return remote

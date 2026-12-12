@@ -200,6 +200,14 @@ class EndpointCase(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, {"ok": True, "transport": "mock"})
 
+    def test_forwarded_address_uses_nearest_proxy_entry(self):
+        status, _, _ = self.request(
+            "POST", "/api/inquiry", payload(), {"X-Forwarded-For": "203.0.113.7, 198.51.100.9"}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("198.51.100.9", self.server.hits)
+        self.assertNotIn("203.0.113.7", self.server.hits)
+
     def test_static_preview_and_traversal(self):
         status, body, _ = self.request("GET", "/")
         self.assertEqual(status, 200)
