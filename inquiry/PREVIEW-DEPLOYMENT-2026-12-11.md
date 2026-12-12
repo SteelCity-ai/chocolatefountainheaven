@@ -20,9 +20,9 @@ form areas below are this task's change; everything else was preserved.
 | `site/index.html` | `070daeaee28c70de7da6df21d68292358efdcd7e9e4a8672581e723b9b06cefb` |
 | `site/contact.html` | `1bd4a8b9a493eac4a8df300cdccc0f5e989a570af02c8e3a01c4e68dc3442541` |
 | `site/css/inquiry.css` | `9b6ec5522e843719985a768ec14e2508c6a145e6e923ac45681856158167cce4` |
-| `site/js/inquiry.js` | `25a9d20b47ff4f6109926111704281b0bf568f8daa5e3c930206187034cd90db` |
+| `site/js/inquiry.js` | `39997415e6aa08bc7a564523d1eb4ba99811491b0af499269c084656ec04a17c` |
 | `site/js/main.js` | `51a2159e393fa6a757497250f32f7ec67fe6e9ccbb30ceb14a4e93db3b85f1dd` |
-| `/opt/cfh-inquiry/server.py` | `e20c35f4c6128a5a3b5a3fb95dc0b2d150e3a5843d8fbfe956af08c0c7419f75` |
+| `/opt/cfh-inquiry/server.py` | `278e69c453fb36e4b5a02419704da9878f87bb92cb4eb6600ce6c0505c578612` |
 
 Feature commit: the commit that adds this record on `codex/STE-1580`. The earlier
 functional checkpoint is `364b312`.
@@ -42,7 +42,8 @@ functional checkpoint is `364b312`.
 - 18 endpoint tests and 4 page tests pass (`python3 inquiry/test_server.py`,
   `python3 inquiry/test_pages.py`).
 - Home and Contact browser submissions each showed the inline success message
-  and reset the form; mock outbox recorded one message per submission.
+  and reset the form; mock outbox recorded one message per submission. Preview
+  success text says no email was sent, so a reviewer is not misled.
 - A stopped endpoint produced the retry message, kept the typed fields, showed
   no success, and wrote no message.
 - Two immediate submits produced one message.

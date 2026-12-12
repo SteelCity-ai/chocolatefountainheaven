@@ -448,7 +448,11 @@ class InquiryHandler(BaseHTTPRequestHandler):
             self.send_json(502, {"error": "The inquiry could not be sent. Please try again."})
             return
 
-        response = {"ok": True, "accepted": True}
+        response = {
+            "ok": True,
+            "accepted": True,
+            "preview": self.server.config.transport == "mock",
+        }
         for key in keys:
             self.server.remember(key, 200, response)
         print(f"Inquiry accepted id={submission[:8]} transport={self.server.config.transport}", flush=True)

@@ -89,7 +89,9 @@
       if (result.status === 200 && result.body && result.body.accepted) {
         submissionId = newId();
         form.reset();
-        setStatus('Thank you — your inquiry was sent. We will reply to the email you gave us.', 'success');
+        setStatus(result.body.preview
+          ? 'Thank you — this preview accepted the inquiry. No email was sent.'
+          : 'Thank you — your inquiry was sent. We will reply to the email you gave us.', 'success');
       } else {
         setStatus(messageFor(result.status), 'error');
       }

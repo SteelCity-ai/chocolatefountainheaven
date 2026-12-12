@@ -88,6 +88,7 @@ class EndpointCase(unittest.TestCase):
         status, body, _ = self.request("POST", "/api/inquiry", payload())
         self.assertEqual(status, 200)
         self.assertTrue(body["accepted"])
+        self.assertTrue(body["preview"])
         files = self.outbox()
         self.assertEqual(len(files), 1)
         record = json.loads(files[0].read_text())
