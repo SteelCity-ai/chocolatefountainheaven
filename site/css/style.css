@@ -365,6 +365,8 @@ p { margin: 0 0 1.15em; }
 .reveal-video figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .6rem 1rem; padding: .8rem .2rem 0; font-size: .74rem; font-weight: 600; color: var(--brass); }
 .reveal-video figcaption span:last-child { color: rgba(43, 23, 16, .55); font-weight: 500; }
 
+.reveal-invite { font-family: "Parisienne", "Instrument Serif", Georgia, serif; font-size: clamp(1.6rem, 2.7vw, 2.2rem); line-height: 1.3; color: var(--ink); letter-spacing: .01em; }
+
 /* ---------- gallery page ---------- */
 .plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: clamp(.9rem, 2vw, 1.5rem); }
 .plates figure { margin: 0; position: relative; }
