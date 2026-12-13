@@ -307,7 +307,7 @@ p { margin: 0 0 1.15em; }
 .bento__card--big p { color: #f6e5dc; } .bento__card--big .bento__price { color: var(--gold); }
 .bento__card--berry { grid-column: span 2; background: var(--berry); color: #fff; }
 .bento__card--berry .bento__tag { color: var(--berry); } .bento__card--berry p { color: #ffe3ec; } .bento__card--berry .bento__price { color: var(--gold); }
-.bento__card--gold { background: var(--gold); } .bento__card--gold p { color: #4f3305; }
+.bento__card--gold { background: var(--gold); align-self: start; } .bento__card--gold p { color: #4f3305; }
 .bento__card--mint { background: var(--mint); } .bento__card--mint p { color: #204a2d; } .bento__card--mint .bento__price { color: #17592e; }
 .bento__card--lilac { background: var(--lilac); } .bento__card--lilac p { color: #3c2a5e; }
 
