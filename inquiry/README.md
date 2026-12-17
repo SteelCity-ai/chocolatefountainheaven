@@ -3,9 +3,14 @@
 The Home and Contact forms post to `/api/inquiry`. A small Python service
 validates the inquiry and sends two separate messages:
 
-1. the inquiry to the fixed business mailbox;
-2. a short fixed receipt to the visitor's validated address, only after the
-   inquiry was accepted.
+1. the inquiry to the two fixed business mailboxes:
+   `info@chocolatefountainheaven.com` and `gerragem@yahoo.com`;
+2. a short fixed thank-you email to the visitor's validated address, only after
+   the inquiry was accepted.
+
+The thank-you copy in `server.py` is a draft for Mike's approval (STE-2099).
+Do not deploy the `smtp2go` transport until Mike approves the wording and the
+SMTP2GO API key is installed on the VPS.
 
 The receipt has a fixed site-branded subject and body. It contains no submitted
 message, name, date, phone or notes. It is not a booking confirmation.
@@ -13,11 +18,12 @@ message, name, date, phone or notes. It is not a booking confirmation.
 | Transport | Used by | Behaviour |
 |---|---|---|
 | `mock` (default) | Preview | Writes each accepted message to a private local outbox. Never contacts a mail server. |
-| `smtp` | Production, after approval | Sends through Hostinger Email (`smtp.hostinger.com`, port 465, TLS). |
+| `smtp2go` | Production, after approval | Sends through the SMTP2GO API (`https://api.smtp2go.com/v3/email/send`). |
 
-The mailbox is fixed in code: `info@chocolatefountainheaven.com` is both From
-and To on the inquiry. The visitor's address is the inquiry `Reply-To` and the
-receipt recipient. The receipt `Reply-To` is the business mailbox.
+The mailboxes are fixed in code. `info@chocolatefountainheaven.com` is the
+sender, and both `info@chocolatefountainheaven.com` and `gerragem@yahoo.com`
+receive the inquiry. The visitor's address is the inquiry `Reply-To` and the
+thank-you recipient. The thank-you `Reply-To` is the business mailbox.
 
 ## What is enforced
 
@@ -52,7 +58,9 @@ Environment:
 |---|---|---|
 | `CFH_LISTEN_HOST` | `127.0.0.1` | Bind address. |
 | `CFH_LISTEN_PORT` | `8113` | Bind port. |
-| `CFH_TRANSPORT` | `mock` | `mock` or `smtp`. |
+| `CFH_TRANSPORT` | `mock` | `mock` or `smtp2go`. |
+| `CFH_SMTP2GO_API_KEY` | unset | API key for `smtp2go` mode; tests only. Production reads the systemd credential. |
+| `CFH_SMTP2GO_URL` | SMTP2GO v3 send URL | Override endpoint for tests. |
 | `CFH_MOCK_DIR` | `outbox` | Mock outbox. Created `0700`; files `0600`. |
 | `CFH_SITE_DIR` | unset | Optional static site directory. |
 | `CFH_ALLOWED_ORIGINS` | preview + production hosts | Comma-separated exact origins. |
@@ -108,24 +116,24 @@ Rollback:
 
 ## Real delivery (separate approval)
 
-Real email needs a Hostinger **app password** for the existing mailbox. Create
-it in Hostinger's mail control panel. Do not reset the mailbox password.
+Real email needs an SMTP2GO API key for the verified `chocolatefountainheaven.com`
+sender. Create the key in the SMTP2GO dashboard. Never put the key in this
+repository, a Paperclip comment, chat, or a service log.
 
-Install the secret on the VPS as root, never through Paperclip, chat, source or
-logs:
+Install the key on the VPS as root:
 
 ```bash
 install -d -m 700 /etc/cfh-inquiry
-install -m 600 /dev/stdin /etc/cfh-inquiry/smtp-password <<'EOF'
-PASTE_APP_PASSWORD_HERE
+install -m 600 /dev/stdin /etc/cfh-inquiry/smtp2go-api-key <<'EOF'
+PASTE_SMTP2GO_API_KEY_HERE
 EOF
 ```
 
 Production unit additions:
 
 ```ini
-LoadCredential=smtp-password:/etc/cfh-inquiry/smtp-password
-# SMTP needs outbound network; remove these preview-only restrictions:
+LoadCredential=smtp2go-api-key:/etc/cfh-inquiry/smtp2go-api-key
+# SMTP2GO needs outbound HTTPS; remove these preview-only restrictions:
 # IPAddressDeny=any
 # IPAddressAllow=localhost
 ```
@@ -133,13 +141,12 @@ LoadCredential=smtp-password:/etc/cfh-inquiry/smtp-password
 Production environment:
 
 ```ini
-CFH_TRANSPORT=smtp
+CFH_TRANSPORT=smtp2go
 CFH_ALLOWED_ORIGINS=https://www.chocolatefountainheaven.com,https://chocolatefountainheaven.com
 ```
 
-The service reads the password from `$CREDENTIALS_DIRECTORY/smtp-password`.
-`CFH_SMTP_PASSWORD` exists for tests only. Never put the app password in this
-repository, a Paperclip comment, chat, or a service log.
+The service reads the key from `$CREDENTIALS_DIRECTORY/smtp2go-api-key`.
+`CFH_SMTP2GO_API_KEY` exists for tests only.
 
-Production DNS, the mailbox password, client contact, and publication remain
-out of scope for this preview task.
+Production publication, the SMTP2GO key installation, the thank-you copy
+approval, and client contact remain out of scope for this draft task.

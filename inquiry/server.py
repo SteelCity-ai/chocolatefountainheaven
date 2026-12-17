@@ -12,17 +12,18 @@ Two transports are built in:
 
 * ``mock`` (default) writes each accepted message to a private local directory.
   It never contacts a mail server. Previews use this transport.
-* ``smtp`` sends through Hostinger Email with a fixed From and To mailbox.
-  The visitor's address is used only as Reply-To on the inquiry, and as the
-  receipt recipient. The receipt contains no submitted text.
+* ``smtp2go`` sends through the SMTP2GO API with a fixed sender mailbox. The
+  inquiry goes to the two fixed business recipients. The visitor's address is
+  used only as Reply-To on the inquiry, and as the receipt recipient. The
+  receipt contains no submitted text.
 
 The service also serves the static site when ``CFH_SITE_DIR`` is set, which
 makes an isolated local preview possible. In the VPS preview only
 ``/api/inquiry`` is routed here; nginx continues to serve the pages.
 
-No secret is read from source, arguments, or logs. In SMTP mode the password
-comes from a systemd credential (``$CREDENTIALS_DIRECTORY/smtp-password``) or,
-for tests only, ``CFH_SMTP_PASSWORD``.
+No secret is read from source, arguments, or logs. In SMTP2GO mode the API key
+comes from a systemd credential (``$CREDENTIALS_DIRECTORY/smtp2go-api-key``) or,
+for tests only, ``CFH_SMTP2GO_API_KEY``.
 """
 
 from __future__ import annotations
@@ -32,30 +33,36 @@ import ipaddress
 import json
 import os
 import re
-import smtplib
-import ssl
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from collections import OrderedDict, deque
 from datetime import date as date_cls, datetime, timezone
 from email.message import EmailMessage
+from email.utils import getaddresses
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 MAILBOX = "info@chocolatefountainheaven.com"
-SMTP_HOST = "smtp.hostinger.com"
-SMTP_PORT = 465
+INQUIRY_RECIPIENTS = ("info@chocolatefountainheaven.com", "gerragem@yahoo.com")
+SMTP2GO_URL = "https://api.smtp2go.com/v3/email/send"
 
-RECEIPT_SUBJECT = "Chocolate Fountain Heaven received your inquiry"
+# DRAFT copy pending Mike's approval (STE-2099).
+RECEIPT_SUBJECT = "Sweet news: your inquiry made it to our inbox!"
 RECEIPT_BODY = (
-    "Thank you for writing to Chocolate Fountain Heaven.\n\n"
-    "We received your inquiry and will reply to this email address.\n\n"
-    "This is an automatic receipt. It is not a booking confirmation and does "
-    "not reserve a date.\n\n"
-    "Chocolate Fountain Heaven\n"
+    "Hi there,\n\n"
+    "Thank you for reaching out to Chocolate Fountain Heaven! Your inquiry has "
+    "melted its way into our inbox.\n\n"
+    "We are dipping into the details now and will get back to you soon, usually "
+    "the same day.\n\n"
+    "This is an automatic thank-you note, not a booking confirmation. A date is "
+    "reserved only after a signed contract and deposit.\n\n"
+    "Warmly,\n"
+    "The Chocolate Fountain Heaven team\n"
     "724-339-9658\n"
     "info@chocolatefountainheaven.com\n"
     "117 Middleground Pl, Cranberry Twp, PA 16066\n"
@@ -206,7 +213,7 @@ def message_for(data: dict) -> EmailMessage:
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = f"Chocolate Fountain Heaven Website <{MAILBOX}>"
-    message["To"] = MAILBOX
+    message["To"] = ", ".join(INQUIRY_RECIPIENTS)
     message["Reply-To"] = data["email"]
     message.set_content("\n".join(body_lines))
     return message
@@ -229,8 +236,8 @@ class Config:
         self.host = env.get("CFH_LISTEN_HOST", "127.0.0.1")
         self.port = int(env.get("CFH_LISTEN_PORT", "8113"))
         self.transport = env.get("CFH_TRANSPORT", "mock").strip().lower()
-        if self.transport not in {"mock", "smtp"}:
-            raise SystemExit("CFH_TRANSPORT must be mock or smtp")
+        if self.transport not in {"mock", "smtp2go"}:
+            raise SystemExit("CFH_TRANSPORT must be mock or smtp2go")
         self.mock_dir = Path(env.get("CFH_MOCK_DIR", "outbox"))
         self.site_dir = Path(env["CFH_SITE_DIR"]) if env.get("CFH_SITE_DIR") else None
         origins = env.get(
@@ -251,26 +258,27 @@ class Config:
         self.recipient_long_limit = int(env.get("CFH_RECIPIENT_LONG_MAX", "10"))
         self.receipt_global_window = int(env.get("CFH_RECEIPT_GLOBAL_SECONDS", "3600"))
         self.receipt_global_limit = int(env.get("CFH_RECEIPT_GLOBAL_MAX", "50"))
-        self.smtp_password = self._password(env)
+        self.smtp2go_url = env.get("CFH_SMTP2GO_URL", SMTP2GO_URL).strip()
+        self.smtp2go_api_key = self._api_key(env)
 
-        if self.transport == "smtp" and not self.smtp_password:
+        if self.transport == "smtp2go" and not self.smtp2go_api_key:
             raise SystemExit(
-                "SMTP transport needs a Hostinger app password in the systemd credential "
-                "or CFH_SMTP_PASSWORD (tests only)."
+                "SMTP2GO transport needs an API key in the systemd credential "
+                "smtp2go-api-key or CFH_SMTP2GO_API_KEY (tests only)."
             )
         if self.site_dir and not self.site_dir.is_dir():
             raise SystemExit("CFH_SITE_DIR is not a directory")
 
     @staticmethod
-    def _password(env: dict) -> str:
+    def _api_key(env: dict) -> str:
         credentials = env.get("CREDENTIALS_DIRECTORY")
         if credentials:
-            path = Path(credentials) / "smtp-password"
+            path = Path(credentials) / "smtp2go-api-key"
             try:
                 return path.read_text(encoding="utf-8").strip()
             except OSError:
                 pass
-        return env.get("CFH_SMTP_PASSWORD", "").strip()
+        return env.get("CFH_SMTP2GO_API_KEY", "").strip()
 
 
 class InquiryServer(ThreadingHTTPServer):
@@ -405,27 +413,56 @@ class InquiryServer(ThreadingHTTPServer):
             handle.write("\n")
         return delivery
 
-    def _send_smtp(self, message: EmailMessage) -> None:
-        context = ssl.create_default_context()
-        with smtplib.SMTP_SSL(
-            SMTP_HOST, SMTP_PORT, timeout=15, context=context
-        ) as client:
-            client.login(MAILBOX, self.config.smtp_password)
-            client.send_message(message)
+    def _send_smtp2go(self, message: EmailMessage) -> None:
+        recipients = [address for _name, address in getaddresses(message.get_all("To", [])) if address]
+        if not recipients:
+            raise RuntimeError("Missing recipient for the SMTP2GO message")
+
+        payload = {
+            "sender": message.get("From", ""),
+            "to": recipients,
+            "subject": message.get("Subject", ""),
+            "text_body": message.get_content(),
+        }
+        reply_to = message.get("Reply-To")
+        if reply_to:
+            payload["custom_headers"] = [{"header": "Reply-To", "value": str(reply_to)}]
+
+        request = urllib.request.Request(
+            self.config.smtp2go_url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "X-Smtp2go-Api-Key": self.config.smtp2go_api_key,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            raw = response.read()
+        try:
+            result = json.loads(raw)
+        except (TypeError, ValueError) as error:
+            raise RuntimeError("SMTP2GO returned an unreadable response") from error
+        data = result.get("data") if isinstance(result, dict) else None
+        succeeded = data.get("succeeded") if isinstance(data, dict) else None
+        failed = data.get("failed") if isinstance(data, dict) else None
+        if not isinstance(succeeded, int) or succeeded < 1 or failed not in (0, None):
+            raise RuntimeError("SMTP2GO did not accept the message")
 
     def deliver_inquiry(self, data: dict) -> str:
         message = message_for(data)
         if self.config.transport == "mock":
             return self._write_mock("inquiry", message, data["_submission_id"])
-        self._send_smtp(message)
-        return "smtp"
+        self._send_smtp2go(message)
+        return "smtp2go"
 
     def deliver_receipt(self, email: str, submission: str) -> str:
         message = receipt_for(email)
         if self.config.transport == "mock":
             return self._write_mock("receipt", message, submission)
-        self._send_smtp(message)
-        return "smtp"
+        self._send_smtp2go(message)
+        return "smtp2go"
 
 
 class InquiryHandler(BaseHTTPRequestHandler):

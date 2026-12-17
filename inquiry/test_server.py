@@ -97,7 +97,8 @@ class EndpointCase(unittest.TestCase):
 
         inquiry = json.loads(self.outbox("inquiry")[0].read_text())
         self.assertEqual(inquiry["kind"], "inquiry")
-        self.assertEqual(inquiry["to"], server.MAILBOX)
+        self.assertIn(server.MAILBOX, inquiry["to"])
+        self.assertIn("gerragem@yahoo.com", inquiry["to"])
         self.assertEqual(inquiry["replyTo"], "visitor@example.test")
         self.assertIn("Name: Test Visitor", inquiry["text"])
 
@@ -308,60 +309,106 @@ class EndpointCase(unittest.TestCase):
         status, _, _ = self.request("GET", "/..%2fserver.py")
         self.assertEqual(status, 404)
 
-    def test_smtp_sends_two_messages_with_fixed_mailboxes(self):
+    def test_smtp2go_sends_two_messages_with_fixed_mailboxes(self):
         config = server.Config(
             {
-                "CFH_TRANSPORT": "smtp",
-                "CFH_SMTP_PASSWORD": "synthetic-app-password",
+                "CFH_TRANSPORT": "smtp2go",
+                "CFH_SMTP2GO_API_KEY": "synthetic-api-key",
                 "CFH_ALLOWED_ORIGINS": "https://cf.steelcity-ai.com",
                 "CFH_MOCK_DIR": str(Path(self.temp.name) / "unused"),
             }
         )
-        delivered = []
+        captured = []
 
-        class FakeSMTP:
-            def __init__(self, host, port, timeout=None, context=None):
-                delivered.append({"host": host, "port": port})
-
+        class FakeResponse:
             def __enter__(self):
                 return self
 
             def __exit__(self, *args):
                 return False
 
-            def login(self, user, password):
-                delivered[-1]["user"] = user
-                delivered[-1]["password"] = password
+            def read(self):
+                return json.dumps({"data": {"succeeded": 1, "failed": 0}}).encode()
 
-            def send_message(self, message):
-                delivered[-1]["message"] = message
+        def fake_urlopen(request, timeout=None):
+            captured.append(
+                {
+                    "url": request.full_url,
+                    "headers": {k.lower(): v for k, v in request.header_items()},
+                    "body": json.loads(request.data.decode("utf-8")),
+                }
+            )
+            return FakeResponse()
 
-        original = server.smtplib.SMTP_SSL
-        server.smtplib.SMTP_SSL = FakeSMTP
+        original = server.urllib.request.urlopen
+        server.urllib.request.urlopen = fake_urlopen
         try:
             with server.InquiryServer(config) as smtp_server:
                 data = server.validate(payload())
                 smtp_server.deliver_inquiry(data)
                 smtp_server.deliver_receipt(data["email"], data["_submission_id"])
         finally:
-            server.smtplib.SMTP_SSL = original
+            server.urllib.request.urlopen = original
 
-        self.assertEqual(len(delivered), 2)
-        inquiry, receipt = delivered[0]["message"], delivered[1]["message"]
-        self.assertEqual(inquiry["To"], server.MAILBOX)
-        self.assertEqual(inquiry["Reply-To"], "visitor@example.test")
-        self.assertEqual(receipt["To"], "visitor@example.test")
-        self.assertEqual(receipt["Reply-To"], server.MAILBOX)
-        self.assertEqual(receipt["Subject"], server.RECEIPT_SUBJECT)
-        self.assertNotIn("Test Visitor", receipt.get_content())
-        self.assertNotIn("Synthetic preview test", receipt.get_content())
-        self.assertEqual(delivered[0]["user"], server.MAILBOX)
-        self.assertEqual(delivered[0]["host"], "smtp.hostinger.com")
-        self.assertEqual(delivered[0]["port"], 465)
+        self.assertEqual(len(captured), 2)
+        inquiry, receipt = captured[0], captured[1]
+        self.assertEqual(inquiry["url"], "https://api.smtp2go.com/v3/email/send")
+        self.assertEqual(inquiry["headers"].get("x-smtp2go-api-key"), "synthetic-api-key")
+        self.assertEqual(
+            inquiry["body"]["to"],
+            ["info@chocolatefountainheaven.com", "gerragem@yahoo.com"],
+        )
+        self.assertIn(server.MAILBOX, inquiry["body"]["sender"])
+        self.assertIn("Name: Test Visitor", inquiry["body"]["text_body"])
+        self.assertEqual(
+            inquiry["body"]["custom_headers"],
+            [{"header": "Reply-To", "value": "visitor@example.test"}],
+        )
 
-    def test_config_refuses_smtp_without_password(self):
+        self.assertEqual(receipt["body"]["to"], ["visitor@example.test"])
+        self.assertEqual(receipt["body"]["subject"], server.RECEIPT_SUBJECT)
+        self.assertEqual(
+            receipt["body"]["custom_headers"],
+            [{"header": "Reply-To", "value": server.MAILBOX}],
+        )
+        self.assertIn("Chocolate Fountain Heaven", receipt["body"]["text_body"])
+        self.assertNotIn("Test Visitor", receipt["body"]["text_body"])
+        self.assertNotIn("Synthetic preview test", receipt["body"]["text_body"])
+        self.assertNotIn("2027-06-12", receipt["body"]["text_body"])
+        self.assertNotIn("555-0100", receipt["body"]["text_body"])
+
+    def test_smtp2go_rejection_raises(self):
+        config = server.Config(
+            {
+                "CFH_TRANSPORT": "smtp2go",
+                "CFH_SMTP2GO_API_KEY": "synthetic-api-key",
+                "CFH_MOCK_DIR": str(Path(self.temp.name) / "unused"),
+            }
+        )
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"data": {"succeeded": 0, "failed": 1}}).encode()
+
+        original = server.urllib.request.urlopen
+        server.urllib.request.urlopen = lambda request, timeout=None: FakeResponse()
+        try:
+            with server.InquiryServer(config) as smtp_server:
+                data = server.validate(payload())
+                with self.assertRaises(RuntimeError):
+                    smtp_server.deliver_inquiry(data)
+        finally:
+            server.urllib.request.urlopen = original
+
+    def test_config_refuses_smtp2go_without_key(self):
         with self.assertRaises(SystemExit):
-            server.Config({"CFH_TRANSPORT": "smtp"})
+            server.Config({"CFH_TRANSPORT": "smtp2go"})
 
 
 if __name__ == "__main__":
