@@ -372,6 +372,10 @@ class EndpointCase(unittest.TestCase):
             [{"header": "Reply-To", "value": server.MAILBOX}],
         )
         self.assertIn("Chocolate Fountain Heaven", receipt["body"]["text_body"])
+        self.assertIn(
+            "One of the Chocolate Fountain Heaven team will be in touch shortly.",
+            receipt["body"]["text_body"],
+        )
         self.assertNotIn("Test Visitor", receipt["body"]["text_body"])
         self.assertNotIn("Synthetic preview test", receipt["body"]["text_body"])
         self.assertNotIn("2027-06-12", receipt["body"]["text_body"])

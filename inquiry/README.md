@@ -8,9 +8,9 @@ validates the inquiry and sends two separate messages:
 2. a short fixed thank-you email to the visitor's validated address, only after
    the inquiry was accepted.
 
-The thank-you copy in `server.py` is a draft for Mike's approval (STE-2099).
-Do not deploy the `smtp2go` transport until Mike approves the wording and the
-SMTP2GO API key is installed on the VPS.
+Mike approved the thank-you copy in `server.py` on 2026-12-17 (STE-2099).
+Do not enable the `smtp2go` transport until the SMTP2GO API key is installed on
+the VPS and production publication is approved.
 
 The receipt has a fixed site-branded subject and body. It contains no submitted
 message, name, date, phone or notes. It is not a booking confirmation.

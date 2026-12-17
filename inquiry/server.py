@@ -51,12 +51,13 @@ MAILBOX = "info@chocolatefountainheaven.com"
 INQUIRY_RECIPIENTS = ("info@chocolatefountainheaven.com", "gerragem@yahoo.com")
 SMTP2GO_URL = "https://api.smtp2go.com/v3/email/send"
 
-# DRAFT copy pending Mike's approval (STE-2099).
+# Copy approved by Mike on 2026-12-17 (STE-2099).
 RECEIPT_SUBJECT = "Sweet news: your inquiry made it to our inbox!"
 RECEIPT_BODY = (
     "Hi there,\n\n"
     "Thank you for reaching out to Chocolate Fountain Heaven! Your inquiry has "
-    "melted its way into our inbox.\n\n"
+    "melted its way into our inbox! One of the Chocolate Fountain Heaven team "
+    "will be in touch shortly.\n\n"
     "We are dipping into the details now and will get back to you soon, usually "
     "the same day.\n\n"
     "This is an automatic thank-you note, not a booking confirmation. A date is "
